@@ -9,9 +9,8 @@ interface RepositorySiswa {
     suspend fun postDataSiswa(siswa: Siswa)
     suspend fun getSatuSiswa(id: Long): Siswa?
     suspend fun editSatuSiswa(id: Long, siswa: Siswa)
-    suspend fun hapusSiswa(id: Long)
+    suspend fun hapusSatuSiswa(id: Long)
 }
-
 class FirebaseRepositorySiswa : RepositorySiswa {
     private val db = FirebaseFirestore.getInstance()
     private val collection = db.collection("siswa")
@@ -20,13 +19,13 @@ class FirebaseRepositorySiswa : RepositorySiswa {
         return try {
             collection.get().await().documents.map { doc ->
                 Siswa(
-                    id = doc.getLong("id") ?: 0,
+                    id = doc.getLong("id")?.toLong() ?: 0,
                     nama = doc.getString("nama") ?: "",
                     alamat = doc.getString("alamat") ?: "",
                     telpon = doc.getString("telpon") ?: ""
                 )
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             emptyList()
         }
     }
@@ -44,36 +43,37 @@ class FirebaseRepositorySiswa : RepositorySiswa {
 
     override suspend fun getSatuSiswa(id: Long): Siswa? {
         return try {
-            val doc = collection.whereEqualTo("id", id).get().await().documents.firstOrNull()
-                ?: return null
-            Siswa(
-                id = doc.getLong("id") ?: 0,
-                nama = doc.getString("nama") ?: "",
-                alamat = doc.getString("alamat") ?: "",
-                telpon = doc.getString("telpon") ?: ""
-            )
-        } catch (_: Exception) {
+            val query = collection.whereEqualTo("id", id).get().await()
+            query.documents.firstOrNull()?.let { doc ->
+                Siswa(
+                    id = doc.getLong("id")?.toLong() ?: 0,
+                    nama = doc.getString("nama") ?: "",
+                    alamat = doc.getString("alamat") ?: "",
+                    telpon = doc.getString("telpon") ?: ""
+                )
+            }
+        } catch (e: Exception) {
+            println("Gagal baca data siswa : ${e.message}")
             null
         }
     }
 
     override suspend fun editSatuSiswa(id: Long, siswa: Siswa) {
-        val docs = collection.whereEqualTo("id", id).get().await().documents
-        for (doc in docs) {
-            doc.reference.update(
-                mapOf(
-                    "nama" to siswa.nama,
-                    "alamat" to siswa.alamat,
-                    "telpon" to siswa.telpon
-                )
-            ).await()
-        }
+        val docQuery = collection.whereEqualTo("id", id).get().await()
+        val docId = docQuery.documents.firstOrNull()?.id ?: return
+        collection.document(docId).set(
+            mapOf(
+                "id" to siswa.id,
+                "nama" to siswa.nama,
+                "alamat" to siswa.alamat,
+                "telpon" to siswa.telpon
+            )
+        ).await()
     }
 
-    override suspend fun hapusSiswa(id: Long) {
-        val docs = collection.whereEqualTo("id", id).get().await().documents
-        for (doc in docs) {
-            doc.reference.delete().await()
-        }
+    override suspend fun hapusSatuSiswa(id: Long) {
+        val docQuery = collection.whereEqualTo("id", id).get().await()
+        val docId = docQuery.documents.firstOrNull()?.id ?: return
+        collection.document(docId).delete().await()
     }
 }
